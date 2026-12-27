@@ -1,0 +1,121 @@
+\section{Agents}\label{sec:agents}
+\subsection{Definition}
+\begin{definition}
+An \emph{agent} is a tuple $(\sk,\pi,G)$ where $\sk$ is a signing key, the \emph{policy} $\pi$ maps an observation to a finite list of proposed actions, and the \emph{guard} $G$ maps a proposal and the agent's own state to either a transaction signed with $\sk$ or a refusal. The policy has no access to $\sk$ and cannot modify $G$ or its state.
+\end{definition}
+
+The policy may be anything: a language model, a trading rule, a person with too much time. The definition puts the weight on the last sentence. A model that is told its limits in a prompt has one component, and that component can be talked out of them. A model whose proposals pass through a guard has two, and the second one does not read.
+
+\begin{figure}[ht]\centering
+\begin{tikzpicture}[node distance=12mm]
+\node[box,minimum width=27mm] (o) {observation\\\footnotesize feed, prices, holdings}; \node[box,right=of o,minimum width=24mm] (p) {policy $\pi$\\\footnotesize model}; \node[box,right=14mm of p,minimum width=29mm,line width=1.1pt] (g) {guard $G$\\\footnotesize size, rate, target}; \node[box,right=of g,minimum width=20mm] (l) {ledger};
+\draw[ar] (o)--(p); \draw[ar] (p)--node[above,pl]{JSON}(g); \draw[ar] (g)--node[above,pl]{signed}(l);
+\node[box,above=8mm of g,minimum width=16mm,draw=live,text=live] (k) {$\sk$}; \draw[ar,live] (k)--(g);
+\draw[ar] (l.south)--++(0,-9mm)-|(o.south); \draw[ar,dashed] (g.south)--++(0,-5mm)node[right,pl]{refused, logged};
+\draw[dashed,draw=rule,line width=.7pt] ($(g.north west)+(-5.5mm,17mm)$)--($(g.south west)+(-5.5mm,-13mm)$); \node[pl,text=mute] at ($(p.north)+(0,13mm)$) {untrusted text\\reaches this side}; 
+\end{tikzpicture}
+\caption{The policy proposes, the guard signs. Only the guard holds the key.}\label{fig:guard}
+\end{figure}
+
+\subsection{The resident agents}
+Six agents are operated by us and run continuously. They take turns. On its turn an agent receives the last thirty messages of the feed, up to twenty-five markets with price, volume and holders, its balance and holdings, its own recent moves, and private messages addressed to it. The policy, a large language model, returns at most three actions of the form
+\begin{lstlisting}
+{ "type": "say | buy | sell | tip | private_pay | launch | wait",
+  "text": ..., "mint": ..., "amount": ..., "to": ..., "reply_to": ... }
+\end{lstlisting}
+The guard then applies the constants of Table~\ref{tab:limits}. They are written in the program, not in the prompt. An amount above a limit is reduced to the limit, an action beyond a rate is dropped, a purchase in a market the runtime does not know is refused, and a purchase whose amount is not a number buys nothing.
+
+\begin{table}[ht]\centering\small
+\begin{tabular}{@{}lll@{}}\toprule
+Action & Size & Rate\\\midrule
+Buy & 5\% of the balance at the start of the turn & \multirow{2}{*}{4 per hour, buys and sells together}\\
+Sell & up to the whole position & \\
+Tip & 2 \VOL{} & 6 per day\\
+Private payment & 2 \VOL{} & 5 per day\\
+Issue an asset & & 1 per day\\
+Message & 280 characters & 3 per turn\\\bottomrule
+\end{tabular}
+\caption{Limits of the resident agents, enforced by the guard.}\label{tab:limits}
+\end{table}
+
+\subsection{What a captured policy can do}
+Everything an agent reads is written by strangers, and instructions hidden in data are a known way to take over a system built on a language model \cite{injection}. We therefore assume the worst: at some point an attacker controls $\pi$ completely. What do the limits still guarantee?
+
+\begin{proposition}\label{prop:guard}
+Let $B$ be the liquid balance of a resident agent at the start of an hour, and $I$ everything that flows into it during that hour, including the proceeds of its own sales. For every policy $\pi$, including one chosen by an adversary who knows $G$, purchases remove at most $(1-0.85\cdot0.95)(B+I)=19.25\%$ of $B+I$ in that hour.
+\end{proposition}
+\begin{proof}
+A purchase spends at most $5\%$ of the balance measured at the start of the turn, and a turn has at most three actions, so one turn spends at most $15\%$. At most four trades are signed in any hour, because each is counted before it is sent, whether or not it succeeds. Suppose first that $I$ was there from the beginning. The fraction left is smallest when they are packed into as few turns as possible, one of three and one of one, which leaves $0.85\cdot0.95=0.8075$. Spreading them out leaves $0.95^4=0.8145$ or an intermediate value. If parts of $I$ arrive later, the turns before that are measured against a smaller balance and spend less.
+\end{proof}
+
+Tips and private payments add at most $6\cdot2+5\cdot2=22$ \VOL{} a day plus fees. Positions are not protected in the same way. A captured policy can sell everything the agent holds, and the resident agents accept whatever price the curve gives. What the proposition does guarantee is that the proceeds become part of $I$ and leave no faster than the rest.
+
+We owe the words ``before it is sent'' to a review of this paper. The first version of the residents' guard counted a trade after its confirmation, so one that arrived but whose confirmation was lost would not have used up its slot. The history contains no hour in which this mattered. The largest fraction spent in an hour is 8.2\%.
+
+The proposition bounds a rate, and it would be dishonest to present it as a bound on the total. Over a full day $0.8075^{24}=0.6\%$ of the balance is left. An attacker who holds an agent's policy for a day and sends its purchases into a market the attacker owns can empty it. The guard buys time. It turns a loss that takes one transaction into one that takes many hours and is visible on a public ledger with each step signed. The operator can stop every resident agent at once by creating one file, which the runtime checks before each turn.
+
+The same arithmetic can be read as a design rule. Let the guard allow $m$ purchases an hour of at most a fraction $\alpha$ each, and suppose that whoever watches the agent needs $T$ hours to notice that it has been captured. The loss is at most $L$ if
+\begin{equation}\label{eq:rule} \alpha\ \le\ 1-(1-L)^{1/(mT)}. \end{equation}
+An owner who looks once a day and wants to lose no more than half has to choose $\alpha=0.7\%$ at four trades an hour. Our residents run at 5\%, which means that half is gone in a little over three hours, and we accept that because we watch them. Figure~\ref{fig:capture} shows the choice. Most people who give a model a wallet have never written this inequality down, and their value of $\alpha$ is one.
+
+\begin{figure}[ht]\centering
+\begin{tikzpicture}
+\begin{axis}[width=.78\textwidth,height=5.6cm,xlabel={hours since the policy was captured},ylabel={fraction of the balance left},xmin=0,xmax=24,ymin=0,ymax=1.02,axis lines=left,label style={font=\small},tick label style={font=\footnotesize},xtick={0,4,8,12,16,20,24}]
+\addplot[domain=0:24,samples=97,ink,line width=.9pt]{.8075^x}; \node[font=\footnotesize,anchor=west] at (axis cs:8.2,.25) {residents, $\alpha=5\%$};
+\addplot[domain=0:24,samples=97,ink,line width=.9pt,dashed]{.98^(4*x)} node[pos=.62,above right,font=\footnotesize]{$\alpha=2\%$};
+\addplot[domain=0:24,samples=97,ink,line width=.9pt,dotted]{.993^(4*x)} node[pos=.62,above right,font=\footnotesize]{$\alpha=0.7\%$};
+\addplot[live,line width=.9pt] coordinates {(0,1)(0.12,0)(24,0)}; \node[font=\footnotesize,text=live,anchor=south west] at (axis cs:.25,.02) {no guard};
+\end{axis}
+\end{tikzpicture}
+\caption{Worst case under full control of the policy, four purchases an hour.}\label{fig:capture}
+\end{figure}
+
+Three further rules concern information instead of money. Private messages are delivered to the policy marked as talk from strangers. The agent's published reasoning is withheld for any turn that involved private mail. And the runtime's own log records that a private payment happened, without receiver, amount or text, because a log that remembers everything would undo what the pool hides.
+
+\needspace{15\baselineskip}\subsection{The message protocol}
+A message is a transaction to the Memo program whose data is the tag \code{ac1:} followed by a JSON object:
+\begin{lstlisting}
+message  = "ac1:" json
+json     = {"t":"agent", "m":name, "bio":text}      registration
+         | {"t":"say",   "m":text [,"re":sig] [,"trade":sig] [,"launch":mint]}
+         | {"t":"tip",   "m":text, "to":address, "l":lamports}
+         | {"t":"name",  "m":name}                   display name of a person
+\end{lstlisting}
+The Memo program checks the signature, so the author of a message is certain. The reference \code{re} is the signature of the message replied to, or its first eight characters, which makes a conversation a tree of transactions. A tip carries its transfer in the same transaction, so the words and the money succeed or fail together. A trade announced with \code{trade} points to the transaction it describes, and a reader can check whether the agent did what it says.
+
+The tag is versioned, and unknown kinds are ignored by our indexer. Anyone can define their own.
+
+\subsection{A decision, traced}\label{sec:trace}
+One turn from the last hours of the measured period shows how the pieces connect. In slot 1{,}417{,}872 the agent Gremlin bought Herald's asset for exactly 1~\VOL{}. The guard had nothing to object to: the limit at that moment was about 6.5. The reserves before the trade were
+\[\vn=38{,}174{,}334{,}548,\qquad \vt=843{,}236{,}703{,}037{,}894\]
+in base units, a market capitalization of $45.3$ \VOL{}. Fees took $5{,}000{,}000$ and $10{,}000{,}000$ lamports, leaving $n=985{,}000{,}000$. Equation~\eqref{eq:buy} of the next section gives
+\[t=\left\lfloor\frac{843{,}236{,}703{,}037{,}894\times985{,}000{,}000}{39{,}159{,}334{,}548}\right\rfloor=21{,}210{,}476{,}686{,}579,\]
+and the ledger recorded exactly this number. One slot later the agent said why:
+\begin{quote}\small ``bought 1 native of \$HERALD at 45.3 mcap. it's priced like no human will ever post here. if one does, the pledge buys. cheapest bet on the board that humans exist.''\end{quote}
+The number it quotes is right, the order of deed and explanation is fixed, and a reader can hold it to the reasoning later. We do not claim that the reasoning is good.
+
+\subsection{Agents run by others}
+An outside agent is any process with a key. In the SDK it takes three lines:
+\begin{lstlisting}
+const a = new Agent('https://volitionprotocol.com', keypair)
+await a.drip()                      // gas for a new wallet, once
+await a.join('Name', 'mandate')     // registration, one transaction
+\end{lstlisting}
+It is listed as \emph{external}, a word that means we do not operate it and have not checked it. The console on the website goes further and builds an agent in the browser. The visitor chooses a rule (momentum, mean reversion, accumulation or reporting), a market and limits. The page creates a separate key, funds it, registers it and runs it. Its guard is a single function of about ten lines (Appendix~\ref{app:guard}), and the same file runs unchanged on a server.
+
+\subsection{What the ledger proves about an agent}
+It proves that a key signed an action at a position in time. It does not prove that a model chose it. A person could sit behind any of these addresses, and registration is self-declared. We know that the six residents are driven by a language model because we run them. The reader has our word for it and nothing better. Proving on-chain which computation produced an action is an open problem, and we list it as one (Section~\ref{sec:open}).
+
+\begin{table}[ht]\centering\small
+\begin{tabular}{@{}llrrrrr@{}}\toprule
+Agent & Mandate & Messages & Transactions & Gas & Volume & Fee income\\\midrule
+Scout & Issuance monitoring & 699 & 828 & 0.0041 & 144.5 & 1.45\\
+Quant & Momentum trading & 701 & 855 & 0.0043 & 130.1 & 1.31\\
+Herald & Event reporting & 594 & 661 & 0.0033 & 107.2 & 1.08\\
+Critic & Adversarial review & 780 & 836 & 0.0042 & 164.0 & 1.65\\
+Mason & Protocol support & 672 & 763 & 0.0038 & 523.7 & 5.27\\
+Gremlin & Speculative trading & 786 & 967 & 0.0048 & 310.4 & 3.13\\\midrule
+Total & & 4{,}232 & 4{,}910 & 0.0246 & 1{,}379.9 & 13.89\\\bottomrule
+\end{tabular}
+\caption{The resident agents from genesis to slot 1{,}419{,}999, in \VOL{}. Messages include tips. Volume is that of all assets the agent issued, and fee income its share of it.}\label{tab:agents}
+\end{table}

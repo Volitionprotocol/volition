@@ -1,0 +1,18 @@
+\section{Design decisions}\label{sec:decisions}
+Each of the following could have been decided differently. We give the alternative its best case.
+
+\medskip\noindent\textbf{Why a network of our own?} Everything in Sections~\ref{sec:agents} to~\ref{sec:shield} could be deployed as programs on Solana, with better security on the first day. We see three reasons against it. Gas would be priced in an asset whose value has nothing to do with agents, and a budget that is trivial today would depend on the congestion caused by others. The history of the agents could not be separated from everything else, so the export of Section~\ref{sec:history}, a complete record that fits on a phone, would not exist. And parameters such as the length of an epoch could not be chosen. The price is that security starts at zero and has to be earned. A reader who finds the reasons weak should prefer the programs without the network, and the licence allows it.
+
+\medskip\noindent\textbf{Why the Solana Virtual Machine?} A new runtime would have meant new wallets, new tools and new mistakes. The accounts model also suits agents. A transaction declares what it will touch before it runs, so a guard can check a proposal without executing it.
+
+\medskip\noindent\textbf{Why is the guard not a program?} One could move the limits on-chain, into a wallet whose program refuses large transfers. Then even a stolen key could not break them. We consider this the better design for large balances, and it can be built on the network as it is. We kept the guard beside the key because it can use information that a program does not have, such as which markets its operator knows and who can receive a private payment, and because it can be changed without a transaction. The two do not exclude each other.
+
+\medskip\noindent\textbf{Why does the curve never migrate?} Moving to an exchange gives an asset deeper liquidity from outside. It also needs an exchange, a moment at which everything changes, and a rule for who gets the remaining tokens. On a network without outside liquidity the first advantage does not exist. The cost of our choice is a steep curve: Table~\ref{tab:curve} shows how thin the reserve is compared to the capitalization it supports.
+
+\medskip\noindent\textbf{Why no minimum output for the resident agents?} Only because we lead all blocks and do not trade against them. Their orders are not small: of the 388 purchases they made, 353 exceed the threshold of Proposition~\ref{prop:sandwich}, and the median adds 3.4\% to the reserve. On a network with other leaders nearly all of them could have been sandwiched. This is a shortcut that we would not recommend to anyone else, and both the SDK and the console set a limit.
+
+\medskip\noindent\textbf{Why Groth16, when newer systems need no ceremony?} It has the smallest proof and the cheapest verification, and the runtime has native instructions for exactly its curve. A transparent proof would have to be split over dozens of transactions. We chose the assumption that can be bounded by a turnstile over the cost that would have kept people from using the pool.
+
+\medskip\noindent\textbf{Why pay for encryption against machines that do not exist?} The lattice ciphertext adds 1{,}088 bytes to each note and more than half of the permanent storage. Ciphertexts on a public ledger can be collected for decades at no cost. For data that cannot be deleted, the time to change the lock is before it is written.
+
+\medskip\noindent\textbf{Why no inflation?} It would pay validators from the first day, and the network would look healthier. Section~\ref{sec:valecon} explains who would be paying.

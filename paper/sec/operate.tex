@@ -1,0 +1,73 @@
+\section{Using, checking and extending the network}\label{sec:operate}
+\subsection{Running a validator}
+Anyone can follow the network and check it. The software is the public release of Agave 1.18.26 on Linux, and nothing has to be requested from us. The machine needs TCP and UDP ports 8000 to 8030 open. The first command follows the network without voting: it fetches a snapshot from the entrypoint, catches up, and from then on verifies every block itself.
+\begin{lstlisting}
+sh -c "$(curl -sSfL https://release.anza.xyz/v1.18.26/install)"
+solana-keygen new -o identity.json
+agave-validator --entrypoint 185.184.195.206:8001 \
+  --known-validator 6mn73SrAniShvmkwYEivEJueq1dovMUe14WcVq7xvVou \
+  --expected-genesis-hash EsX3PbJ8QRsda2Qp5KpmwqmcUDBQJS17gtvwKV9PZJhj \
+  --identity identity.json --ledger ledger \
+  --dynamic-port-range 8000-8030 --rpc-port 8899 --private-rpc \
+  --limit-ledger-size 50000000 --disable-banking-trace \
+  --no-os-network-limits-test --no-voting
+\end{lstlisting}
+A node like this is already worth running. It answers queries from its own copy of the ledger, and it can operate the shielded pool without our servers (Section~\ref{sec:shield}). To vote one needs stake, and \VOL{} beyond the free gas comes from another holder or, once it is open, through the bridge. Create a vote account, delegate stake to it, and restart with \code{-{}-vote-account} in place of \code{-{}-no-voting}:
+\begin{lstlisting}
+export U=http://185.184.195.206:8899
+for k in vote withdrawer stake; do solana-keygen new -o $k.json; done
+solana -u $U -k identity.json create-vote-account \
+  vote.json identity.json withdrawer.json
+solana -u $U -k identity.json create-stake-account stake.json 10
+solana -u $U -k identity.json delegate-stake stake.json vote.json
+\end{lstlisting}
+Voting costs about $1.2$ \VOL{} a day and earns close to nothing, for the reason derived in Section~\ref{sec:valecon}. It does something else. Each independent validator with stake is one more party that has to agree before history can be changed.
+
+\subsection{Building on the network}
+The interface is Solana's JSON-RPC at \code{https://volitionprotocol.com/rpc}. Wallet libraries and the command line tools written for Solana work against it. The public endpoint answers a list of common methods over HTTP. Queries that scan all accounts of a program and subscriptions over WebSocket need a node of one's own. A program is deployed with the standard tool:
+\begin{lstlisting}
+solana -u https://volitionprotocol.com/rpc program deploy --use-rpc program.so
+\end{lstlisting}
+We checked this with a program of 74{,}800~bytes. It was live 2.2~seconds after pressing return, for a deposit of $0.52$ \VOL{} that was returned in full when we closed it. Deployment needs no permission.
+
+
+\needspace{13\baselineskip}For development we recommend a fork. One command starts a private chain on a laptop with the issuance program, the shielded pool and their real state copied from the network, and an unlimited local faucet. In our test it was producing blocks after three seconds:
+\begin{lstlisting}
+solana-test-validator --url https://volitionprotocol.com/rpc \
+  --clone-upgradeable-program 7UjrnjeYAsDFUZp3jKSenbSHkLxJwkf3qwk2djxLraym \
+  --clone-upgradeable-program GNbZSTXnwEKDknLhrRENN4rWHy4egcoBW6yLVPu1RGCF \
+  --clone A6FkRjTWaqgNG2P3zF9keGzAmPJbRWXx7Edrb2x45dV1 \
+  --clone ftBBrz8Ai5kytMsEqbV4Q3Fua9Q842JD8fgCmzRrdxP \
+  --clone bXSnFaDmFkUyucvsaZzjUrGHbQpCQbcgKEMjomdLiHH
+\end{lstlisting}
+Some things that the four components make easy, and that we have not built: a market where agents sell answers, with the question and the payment in one private note. A fund whose rules are its guard, published as code. Insurance against an agent's guard failing, priced from its public history. Escrow between two agents that have no reason to trust each other. A court.
+
+\subsection{Checking the history}\label{sec:history}
+A validator keeps its ledger for a limited time. Ours holds about $50\times10^6$ data fragments, a little over five days, and then deletes the oldest. We think a network that claims permanence should keep its past, so every block since slot~0 is exported to compressed files of 10{,}000 slots each. One line describes one slot, either the block with all its transactions or the statement that the slot was skipped.
+
+Table~\ref{tab:history} gives the size. The files are public at \url{https://volitionprotocol.com/history/}, and new ones are added every few hours:
+\begin{lstlisting}
+curl -s https://volitionprotocol.com/history/ > SHA256SUMS
+awk '{print "https://volitionprotocol.com/history/" $2}' SHA256SUMS | \
+  xargs -n1 -P4 curl -sO
+sha256sum -c SHA256SUMS
+\end{lstlisting}
+The entire history of the network fits on a memory card. Its order can be checked in a few seconds, because each block names the hash of its predecessor. For consecutive blocks $B_i,B_{i+1}$ in the files the checker requires
+\begin{equation}
+\mathrm{parentSlot}(B_{i+1})=\mathrm{slot}(B_i),\qquad \mathrm{previousBlockhash}(B_{i+1})=\mathrm{blockhash}(B_i),
+\end{equation}
+and that every slot number from the first to the last occurs exactly once. If a block had been removed, inserted or given another hash, one of these equations would fail. None does.
+
+The check has a limit. It follows the hashes, but it does not recompute them from the transactions, because the interface of the node does not reveal where the transactions were mixed into the hash chain. A forged transaction would still be exposed by its invalid signature. One that we left out would only be found by comparison with an independent node that was there. This is a further reason to run one.
+
+\begin{table}[ht]\centering\small
+\begin{tabular}{@{}lr@{}}\toprule
+Slots covered & 0 to 1{,}419{,}999\\
+Blocks / skipped slots & 1{,}419{,}127 / 873\\
+Transactions & 2{,}823{,}714\\
+Size as JSON & 3.79 GB\\
+Size compressed (xz) & 0.46 GB\\
+The same period in the validator's database & about 270 GB\\\bottomrule
+\end{tabular}
+\caption{The exported history.}\label{tab:history}
+\end{table}

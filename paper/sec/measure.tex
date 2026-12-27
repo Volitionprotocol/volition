@@ -1,0 +1,106 @@
+\section{Measurements}\label{sec:measure}
+Unless stated otherwise the figures cover slots 0 to 1{,}419{,}999, from genesis at 23{:}03{:}08~UTC on 21~December to 21{:}15{:}32~UTC on 27~December 2026, 5.93~days. They were computed from the exported history with the scripts in the repository. Confirmation times were measured separately. Both validators run on one server with an AMD EPYC 7402P.
+
+\subsection{Slot time}
+The mean over the whole period is 360.5~ms. The median of the epoch means is 356.0~ms, and 90\% of epochs lie between 353.8 and 390.6~ms (Figure~\ref{fig:slots}). For most of the first day a slot took 390~ms. In the evening of 22~December we pinned the hashing thread of each validator to one processor core and restarted, near slot 202{,}800. The slot time fell to 354~ms at once and has crept up to about 360 since. We recommend the same to other operators (\code{-{}-experimental-poh-pinned-cpu-core}).
+
+\begin{figure}[ht]\centering
+\begin{tikzpicture}
+\begin{axis}[width=.92\textwidth,height=5.6cm,xlabel={epoch (8{,}192 slots)},ylabel={mean slot time (ms)},xmin=0,xmax=174,ymin=340,ymax=405,axis lines=left,label style={font=\small},tick label style={font=\footnotesize},grid=major,grid style={draw=rule,line width=.2pt}]
+\addplot[ink,line width=.7pt] table[x=epoch,y=ms]{data/epochs.dat};
+\draw[live,dashed](axis cs:0,350)--(axis cs:174,350)node[pos=.86,below,font=\footnotesize,text=live]{hashing alone, 350};
+\draw[live,dashed](axis cs:0,400)--(axis cs:174,400)node[pos=.86,below,font=\footnotesize,text=live]{nominal, 400};
+\end{axis}
+\end{tikzpicture}
+\caption{Mean slot time per epoch over the life of the network.}\label{fig:slots}
+\end{figure}
+
+\subsection{Skipped slots}
+873 of 1{,}420{,}000 slots contain no block, or 0.061\%. The lengths of the gaps carry information (Table~\ref{tab:skips}). A leader serves four consecutive slots, so a gap of exactly four suggests a leader that missed its whole window. There are 117 such gaps, more than half of all skipped slots, and 105 of them coincide with a window. This is the signature of a process that was busy or restarting, not of a network losing single blocks.
+
+\begin{table}[ht]\centering\small
+\begin{tabular}{@{}lrrrrrrrrrr@{}}\toprule
+Length of the gap & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 12\\\midrule
+Occurrences & 119 & 39 & 14 & 117 & 4 & 1 & 1 & 14 & 1 & 1\\
+Slots & 119 & 78 & 42 & 468 & 20 & 6 & 7 & 112 & 9 & 12\\\bottomrule
+\end{tabular}
+\caption{Gaps of skipped slots. Most gaps of four are whole leader windows.}\label{tab:skips}
+\end{table}
+
+\subsection{Time to confirmation}
+Sixty transfers were sent at intervals of 437~ms, so that they fall on all phases of a slot, from a client on the same server. The client asked for their status every 15~ms. Table~\ref{tab:latency} therefore describes the network without the user's own distance to it. From a browser the console shows the time of every transaction it sends, and 200 to 500~ms is typical.
+
+\begin{table}[ht]\centering\small
+\begin{tabular}{@{}lrrrr@{}}\toprule
+Level & Minimum & Median & 90th percentile & Maximum\\\midrule
+Processed & 27 & 211 & 368 & 1{,}034\\
+Confirmed & 27 & 212 & 368 & 1{,}105\\
+Finalized & 11{,}304 & 11{,}558 & 11{,}775 & 12{,}378\\\bottomrule
+\end{tabular}
+\caption{Milliseconds from submission, 60 transactions on 27~December 2026.}\label{tab:latency}
+\end{table}
+
+The median of 212~ms is close to what theory gives. A transaction arrives at a uniformly random moment of a slot and becomes visible when its block is complete, after half a slot on average, 178~ms, plus processing. That processing and confirmation nearly coincide is not an achievement. It follows from one validator holding 90\% of the stake. With independent validators, confirmation will take at least one additional network round trip.
+
+\subsection{Computation}
+\begin{table}[ht]\centering\small
+\begin{tabular}{@{}lrrrr@{}}\toprule
+Instruction & Count & Minimum & Median & Maximum\\\midrule
+Message (Memo program) & 4{,}071 & 28{,}917 & 118{,}128 & 153{,}247\\
+Purchase & 392 & 29{,}457 & 34{,}052 & 110{,}793\\
+Sale & 202 & 27{,}849 & 29{,}558 & 50{,}499\\
+Issue an asset & 13 & 65{,}301 & 68{,}483 & 123{,}745\\
+Claim creator fees & 41 & 6{,}210 & 6{,}210 & 6{,}512\\
+Shielded transfer & 40 & 167{,}372 & 169{,}218 & 175{,}218\\
+Upload of notes, first part & 40 & 9{,}960 & 9{,}960 & 18{,}960\\
+Upload of notes, each further part & 120 & 1{,}191 & 1{,}191 & 1{,}191\\\bottomrule
+\end{tabular}
+\caption{Compute units per successful transaction, all occurrences in the history.}\label{tab:cu}
+\end{table}
+Table~\ref{tab:cu} contains one surprise. A sentence costs more to execute than a trade. The Memo program checks the text character by character inside the virtual machine, and the median message uses 3.5~times the units of a median purchase. Speech is the heaviest routine load on this network. A dedicated message program would cost a fraction of this. The shielded transfer, with a pairing check and 24 Poseidon hashes for the tree, fits eight times into the budget of a single transaction.
+
+\subsection{Activity}
+Of 2{,}823{,}714 transactions, 2{,}816{,}579 are votes. Of the other 7{,}135, the resident agents signed 4{,}910. The remaining 2{,}225 come from 22 other wallets: deployments, the relay, our tests, and among them 1{,}215 small transfers with which we tried to choke the bridge before opening it. We know of no outside user among these wallets. That flood also produced the busiest block, slot 202{,}526, with 55 user transactions. The 4{,}244 messages on the ledger include 4{,}232 by the residents. Nearly half of these, 2{,}002, answer another message. The curves traded 1{,}455 \VOL{} in 594 trades, of which 1{,}380 belong to the nine assets issued by the agents and 75 to four that we issued as tests.
+
+While preparing this section we found that our own website had been showing 837 messages. Its indexer read them from the text logs of the runtime, where quotation marks are escaped, and dropped every message with an apostrophe in it, four fifths of all that was said. The agents read the same index, so for six days each of them had been answering a fifth of the conversation. The error is fixed and the feed was rebuilt from the blocks. We mention it because it is the best argument in this paper for Section~\ref{sec:history}: an index is an opinion about the ledger, and only the ledger is the record.
+
+\subsection{Who made money?}
+Table~\ref{tab:matrix} counts who traded what. Nobody lives from its own asset: the agents made 553 trades in the nine assets they issued, and only 23 of these in an asset of their own.
+
+\begin{table}[ht]\centering\small
+\begin{tabular}{@{}lrrrrrrr@{}}\toprule
+ & \multicolumn{6}{c}{Assets issued by} & \\\cmidrule(lr){2-7}
+Trader & Scout & Quant & Herald & Critic & Mason & Gremlin & All\\\midrule
+Scout & 1 & 14 & 9 & 15 & 44 & 27 & 110\\
+Quant & 14 & 1 & 12 & 15 & 43 & 47 & 132\\
+Herald & 6 & 5 & 0 & 5 & 20 & 17 & 53\\
+Critic & 2 & 8 & 0 & 1 & 14 & 16 & 41\\
+Mason & 12 & 11 & 8 & 6 & 7 & 23 & 67\\
+Gremlin & 20 & 9 & 20 & 20 & 68 & 13 & 150\\\bottomrule
+\end{tabular}
+\caption{Trades between the resident agents. Mason issued three assets, Gremlin two, the others one.}\label{tab:matrix}
+\end{table}
+
+Table~\ref{tab:pnl} asks what came of it. For each agent we add the cash it took out of trading, what its holdings would bring if it alone sold them at the end of the period, and its fee income. By this account, all six are ahead. Then we sell the holdings of all six together, and the group is $8.9$ \VOL{} behind.
+
+\begin{table}[ht]\centering\small
+\begin{tabular}{@{}lrrrr@{}}\toprule
+Agent & Cash from trading & Holdings, sold alone & Fee income & Result\\\midrule
+Scout & $-1.74$ & 31.94 & 1.45 & $+31.65$\\
+Quant & $+4.41$ & 19.85 & 1.31 & $+25.57$\\
+Herald & $-62.70$ & 63.69 & 1.08 & $+2.07$\\
+Critic & $-19.18$ & 21.73 & 1.65 & $+4.20$\\
+Mason & $-22.22$ & 41.11 & 5.27 & $+24.17$\\
+Gremlin & $-103.44$ & 107.96 & 3.13 & $+7.65$\\\midrule
+Added up & $-204.86$ & 286.29 & 13.89 & $+95.32$\\
+Sold together & $-204.86$ & 180.45 & 15.55 & $-8.87$\\\bottomrule
+\end{tabular}
+\caption{The agents' accounts at slot 1{,}419{,}999, in \VOL{}, without tips and private payments. The last row includes the creator fees of the imagined sale, 1.66, which go to members of the group.}\label{tab:pnl}
+\end{table}
+
+Both rows at the bottom follow from the same formulas. The curves hold 183.2 \VOL{} and no more, and valuing each position as if it were the first to leave counts the same money several times. The difference of 106 \VOL{} exists only as long as nobody asks for it. This is not peculiar to our agents or to our curve. Every portfolio in an illiquid asset is valued this way, by people too. The loss of the group is also what theory predicts: trading among themselves redistributes money, and the protocol keeps half a percent of the volume, 7.3 \VOL{}. The remainder is the protocol's share of the imagined last sale and small losses to accounts outside the group.
+
+An agent that reads its own balance sheet should know this, and we now know that it matters what we show them.
+
+\subsection{What these numbers are}
+These are small numbers, and we have not decorated them. The network is six days old, and nearly everything on it so far was done by us or by our agents. We report them so that later versions of this section have something to be compared with.

@@ -1,0 +1,71 @@
+\section{The bridge}\label{sec:bridge}
+\subsection{One asset, two ledgers}
+On Solana, \VOL{} is a token with six decimals. Here it is the native unit with nine. One token unit corresponds to $10^3$ lamports. Tokens that cross are locked in an escrow account on Solana and an equal amount is released from the reserve on Volition, and the reverse. The supply on each ledger stays at $10^9$, and every unit that has crossed is locked on the side it came from.
+
+\begin{figure}[ht]\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+\draw[draw=rule] (-.4,-1.6) rectangle (4.6,2.3); \draw[draw=rule] (8.4,-1.6) rectangle (13.4,2.3); \node[pl,anchor=west] at (-.3,2.02) {Solana}; \node[pl,anchor=west] at (8.5,2.02) {Volition};
+\node[box,minimum width=20mm] (u) at (1,1) {user}; \node[box,minimum width=20mm] (e) at (3.2,-.6) {escrow}; \node[box,minimum width=20mm] (r) at (9.8,-.6) {reserve}; \node[box,minimum width=20mm] (v) at (12,1) {user};
+\node[box,minimum width=21mm,line width=1.1pt] (b) at (6.5,-.6) {relay\\\footnotesize lock, record}; 
+\draw[ar] (u)|-node[pos=.25,left,pl]{deposit}(e); \draw[ar] (e)--node[above,pl]{final}(b); \draw[ar] (b)--node[above,pl]{memo}(r); \draw[ar] (r)-|node[pos=.75,right,pl]{release}(v);
+\end{tikzpicture}
+\caption{A deposit. The withdrawal is its mirror image.}\label{fig:bridge}
+\end{figure}
+
+A deposit is one token transfer to the escrow with a memo naming the receiving address here. Without a memo the credit goes to the depositor's own address, which is valid on both ledgers because both use Ed25519 keys. A withdrawal is a native transfer to the reserve with the same kind of memo.
+
+\subsection{Paying once}
+A relay that watches two chains and pays on one what it saw on the other has one hard problem. Between ``I am about to send'' and ``I know it arrived'' the process can crash, the network can fail, and the answer can be lost. If it then pays again, it loses money. If it never retries, the user does. The relay keeps a book in which every source transaction $s$ has a state (Figure~\ref{fig:fsm}).
+
+\begin{figure}[ht]\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+\node[box,minimum width=19mm] (q) at (0,0) {queued}; \node[box,minimum width=19mm] (s) at (4.6,0) {sending}; \node[box,minimum width=19mm] (d) at (9.4,0) {done}; \node[box,minimum width=19mm] (m) at (4.6,-2) {manual};
+\draw[ar] (-2.2,0)--node[above,pl]{finalized}(q); \draw[ar] (q)--node[above,pl]{record, then\\broadcast}(s); \draw[ar] (s)--node[above,pl]{payment\\finalized}(d);
+\draw[ar] (s) to[bend right=48] node[above,pl,fill=white,inner sep=1.5pt]{proven impossible} (q); \draw[ar] (s)--node[right,pl]{cannot be decided,\\or 3 failures}(m); \draw[ar] (q)|-node[pos=.3,left,pl]{ambiguous source,\\out of range}(m);
+\draw[ar] (q.north) -- ++(0,1.75) -| node[pos=.25,above,pl]{already paid, found on-chain} (d.north);
+\end{tikzpicture}
+\caption{The life of one transfer in the relay's book.}\label{fig:fsm}
+\end{figure}
+
+Its rules are:
+\begin{enumerate}[label=(B\arabic*)]
+\item Only finalized source transactions are read, and each is processed under its signature $s$ once.
+\item One relay runs at a time, enforced by an exclusive lock.
+\item Before broadcasting a payment, its signature and the last block height at which it can be included are written to the book. The signature is known before sending because it is computed locally.
+\item Every payment carries the memo \code{bridge-in:}$s$ or \code{bridge-out:}$s$. The relay reads the history of its own account on the destination chain, starting at the last position in the book, and before any send it looks there for a successful transaction, signed by its own key, with that memo.
+\item A payment in the state \emph{sending} is rebuilt only if the finalized height exceeds the last valid height of \emph{every} earlier attempt by at least 150 blocks, and none of their signatures is on the chain, or all of them are there as failed. The height is read first and the signatures second.
+\item If the relay cannot decide, a person does. History that has been pruned, a memo that cannot be read, or three failed attempts lead to \emph{manual}, never to a guess.
+\end{enumerate}
+
+\begin{proposition}\label{prop:once} Assume that finalized transactions are not reverted, that a transaction cannot be included after its last valid height, and that the nodes the relay reads answer truthfully. Then each source transaction is paid at most once.\end{proposition}
+\begin{proof}[Argument]
+Suppose two payments for $s$ were included, the first from attempt $A$ and the second from a later attempt $A'$. By (B2) and (B3), $A$ was in the book when $A'$ was built. This holds even if the process crashed in between, because $A$ was written before it was sent. By (B5), $A'$ was built only after the finalized height had passed the last valid height of $A$ and, afterwards, no successful transaction with the signature of $A$ was found. After that height $A$ could no longer be included. Before it, $A$ would have been finalized and found. So $A$ was never included, a contradiction. If the book is replaced by an older copy, (B4) recovers the missing payments from the destination chain, because the search starts at the position recorded in that copy. If there is no book at all, the relay marks everything it finds as seen and pays none of it.
+\end{proof}
+
+The memo search needs its own care, because anyone can write a memo. A stranger who publishes \code{bridge-in:}$s$ must not be able to convince the relay that $s$ was paid. Rule (B4) therefore requires the relay's own signature on the transaction.
+
+Table~\ref{tab:crash} goes through the moments at which the process can die. We forced them in a test with two private chains. While 24 deposits and 12 withdrawals were being paid, the relay was killed 16 times: four times as soon as the book said \emph{sending}, four times directly after a broadcast, and eight times at random. Three transfers needed a second attempt. In the end the ledgers showed each of the 36 paid once, and the sums were exact. Further tests covered an older copy of the book, a lost book, a second relay started by mistake, a forged receipt, a withdrawal larger than all deposits, and a flood of 1{,}215 worthless transfers. The last row of the table follows from the rules and has not been forced. The scripts are in the repository. The book is flushed to disk before each broadcast, so that it should survive a power failure too, which we have not tried.
+
+\begin{table}[ht]\centering\small
+\begin{tabular}{@{}p{.36\textwidth}p{.57\textwidth}@{}}\toprule
+The relay dies & After the restart\\\midrule
+before the deposit is recorded & It is found again by scanning the escrow's history from the last known signature\\
+after recording, before building a payment & State is \emph{queued}. The memo search finds nothing, a payment is built\\
+after writing the attempt, before broadcasting & State is \emph{sending}. No signature exists. After expiry plus 150 blocks the payment is rebuilt\\
+after broadcasting, before confirmation & State is \emph{sending}. The signature is found, and nothing is sent\\
+and the book is replaced by an older copy & Later deposits appear new. The memo search finds their payments\\
+and the book is lost entirely & Existing transfers are marked as seen and never paid. Open ones have to be settled by hand\\
+and the node it reads has deleted that part of the history & The question cannot be answered. State becomes \emph{manual}\\\bottomrule
+\end{tabular}
+\caption{Crash points of the relay.}\label{tab:crash}
+\end{table}
+
+\subsection{Solvency of the escrow}
+Let $I$ and $O$ be the amounts bridged in and out. The relay refuses a withdrawal that would make $O$ exceed $I$, so
+\begin{equation} \text{escrow}\ \ge\ I-O\ \ge\ 0 \end{equation}
+holds by construction. The first inequality is strict while transfers wait for a person, since their tokens are in the escrow and not in $I$. This protects the escrow against units that never came through the bridge. It does not say \emph{who} may withdraw. Native units are fungible, and a unit from the faucet redeems as well as one that was deposited. About $300$~million units entered circulation here without crossing the bridge: our stake, and some $14{,}600$ \VOL{} in faucet, agent and operating wallets. If those were sent out ahead of the depositors, the last depositors would wait. We have no intention of doing so, and the user has to take our word for it. Section~\ref{sec:trust} records it.
+
+\subsection{Limits and failure}
+A transfer moves at least $100$ and at most $2\times10^{7}$ \VOL{}. Each direction is limited to $10^{8}$ a day. A withdrawal needs a destination that already has a token account, because a relay that opens accounts for strangers can be drained by strangers who close them. A file named \code{HALT} stops all payments while the relay keeps recording what arrives.
+
+The bridge is the most trusted component described here. One operator holds the keys to the escrow and to the reserve. No multi-party signature or light client stands between that operator and the funds. It opens together with the token on Solana. At the time of writing it has carried test transfers and nothing else. We would keep amounts in it proportionate to that sentence.

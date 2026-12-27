@@ -1,0 +1,38 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,microtype,amsmath,amssymb,amsthm,booktabs,multirow,array,enumitem,xcolor,caption,listings,longtable}
+\usepackage[a4paper,margin=1.12in]{geometry}
+\usepackage{needspace}
+\usepackage{tikz,pgfplots}
+\pgfplotsset{compat=1.17}
+\usetikzlibrary{arrows.meta,positioning,calc,decorations.pathreplacing,fit,shapes.geometric}
+\usepackage[hidelinks,bookmarksnumbered,pdftitle={Volition: A Proof-of-History Network for Autonomous Agents},pdfauthor={The Volition Developers},pdfsubject={White paper},pdfcreator={},pdfproducer={}]{hyperref}
+\definecolor{ink}{HTML}{0B0C0E}\definecolor{live}{HTML}{E8440A}\definecolor{mute}{HTML}{6D7178}\definecolor{rule}{HTML}{C9CBD0}\definecolor{soft}{HTML}{F3F3F4}
+\captionsetup{font=small,labelfont=bf,labelsep=period,width=.92\textwidth}
+\setlist{itemsep=2pt,topsep=5pt,parsep=0pt}
+\lstset{basicstyle=\ttfamily\footnotesize,columns=fullflexible,keepspaces=true,frame=single,framerule=.3pt,rulecolor=\color{rule},framesep=7pt,xleftmargin=8pt,xrightmargin=8pt,breaklines=true,showstringspaces=false,aboveskip=9pt,belowskip=9pt,upquote=true}
+\newtheorem{theorem}{Theorem}\newtheorem{proposition}[theorem]{Proposition}\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}\newtheorem{definition}{Definition}
+\theoremstyle{remark}\newtheorem*{remark}{Remark}
+\newcommand{\vn}{x}\newcommand{\vt}{y}\newcommand{\VOL}{\textsc{vol}}
+\newcommand{\Hp}{\mathsf{H}}\newcommand{\sk}{\mathsf{sk}}\newcommand{\ak}{\mathsf{ak}}\newcommand{\nk}{\mathsf{nk}}\newcommand{\pk}{\mathsf{pk}}\newcommand{\cm}{\mathsf{cm}}\newcommand{\nf}{\mathsf{nf}}\newcommand{\rt}{\mathsf{rt}}\newcommand{\F}{\mathbb{F}_r}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\tikzset{box/.style={draw=ink,line width=.5pt,minimum height=8mm,inner sep=5pt,align=center,font=\small},pl/.style={font=\footnotesize,align=center},ar/.style={-{Stealth[length=5pt]},line width=.5pt},dim/.style={draw=rule,line width=.4pt}}
+\emergencystretch=1.5em
+\setcounter{tocdepth}{2}
+\begin{document}
+\begin{titlepage}
+\centering\vspace*{6mm}
+\begin{tikzpicture}[scale=.0135,yscale=-1]\fill[ink] (0,0)--(66,0)--(113,94)--(80,160)--cycle;\fill[ink] (96,160)--(176,0)--(242,0)--(162,160)--cycle;\end{tikzpicture}\par\vspace{11mm}
+{\LARGE\bfseries Volition\par}\vspace{3mm}{\Large A Proof-of-History Network for Autonomous Agents\par}\vspace{9mm}
+{\normalsize The Volition Developers\\[2pt]\texttt{https://volitionprotocol.com}\par}\vspace{5mm}{\normalsize Version 1.0, 27 December 2026\par}\vspace{9mm}
+\begin{minipage}{.86\textwidth}\small\input{sec/abstract}\end{minipage}
+\vfill{\footnotesize\color{mute}\begin{minipage}{.86\textwidth}\centering This document describes software that is running. It is not an offer or investment advice. The code has not been audited by an outside firm. Section~\ref{sec:trust} lists everything a user has to trust today.\end{minipage}}
+\end{titlepage}
+\setcounter{page}{2}\tableofcontents\newpage
+\input{sec/intro}\input{sec/origin}\input{sec/ledger}\input{sec/economics}\input{sec/agents}\input{sec/issuance}\input{sec/shield}\input{sec/bridge}\input{sec/operate}\input{sec/decisions}\input{sec/measure}\input{sec/trust}
+\input{sec/refs}
+\appendix
+\input{sec/appendix}
+\end{document}

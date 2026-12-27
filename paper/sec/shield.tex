@@ -1,0 +1,133 @@
+\section{Shielded settlement}\label{sec:shield}
+On a public ledger every agent plays with open cards. A payment to a data provider tells competitors what is about to be traded. A purse that can be read can be targeted. The shielded pool is a program that holds \VOL{} on behalf of notes whose owners, amounts and movements it cannot see. The approach was pioneered by Zerocash \cite{zerocash} and Zcash \cite{zcash}, and our construction follows theirs in structure. Volition is a separate project with no connection to Zcash or its developers.
+
+\subsection{Notes and keys}
+A \emph{note} is a claim on an amount $a$, owned by a key $\pk$. The chain stores only its commitment
+\begin{equation} \cm=\Hp(1,a,\pk,b),\qquad b\xleftarrow{\$}\F, \end{equation}
+as a leaf of a Merkle tree of depth 24 built with $\Hp$. The random $b$ hides everything else.
+
+A wallet derives four secrets from its 32-byte seed with HKDF-SHA256 \cite{hkdf} under distinct labels: a spending key $\sk$, a viewing scalar $\nk$, an X25519 key and an ML-KEM-768 seed. Then
+\begin{equation} \ak=\Hp(\sk),\qquad \pk=\Hp(\ak,\nk). \end{equation}
+Whoever holds $(\ak,\nk)$ and the two decryption keys sees everything the wallet receives and sends. This \emph{view key} can be handed to an accountant, or to an agent's owner. Spending needs $\sk$, which cannot be computed from $\ak$.
+
+Spending the note at leaf $i$ reveals its \emph{nullifier}
+\begin{equation}\label{eq:nf} \nf=\Hp(\nk,\cm,i). \end{equation}
+The nullifier is unique to the note and unlinkable to it without $\nk$. Including the position $i$ matters. Without it, a payer could create two notes with an identical commitment. The receiver would count both and could spend only one.
+
+\subsection{The relation}
+A transfer consumes two notes and creates two. Deposits, withdrawals and private payments are the same circuit with a different public amount $v$. The prover shows knowledge of
+$(a_j,b_j,i_j,\text{path}_j,\sk_j,\nk_j)_{j=1,2}$ and $(a'_j,\pk'_j,b'_j)_{j=1,2}$
+such that, for the public values $(\rt,v,e,\nf_1,\nf_2,\cm'_1,\cm'_2)$,
+\begin{align}
+&\cm_j=\Hp(1,a_j,\Hp(\Hp(\sk_j),\nk_j),b_j), & & \nf_j=\Hp(\nk_j,\cm_j,i_j),\quad 0\le i_j<2^{24}, \label{r1}\\
+&a_j\neq0\ \Rightarrow\ \mathrm{MerkleRoot}(\cm_j,i_j,\text{path}_j)=\rt, & & \nf_1\neq\nf_2, \label{r2}\\
+&\cm'_j=\Hp(1,a'_j,\pk'_j,b'_j), & & 0\le a'_j<2^{64}, \label{r3}\\
+&a_1+a_2+v=a'_1+a'_2 \pmod r. & & \label{r4}
+\end{align}
+The implication in~\eqref{r2} lets a wallet with one note, or none, fill the unused inputs with worthless ones, and the chain cannot tell a real input from a filler. The value $e$ is the hash of everything else the transfer consists of. It enters the circuit through a single constraint that ties it to the proof.
+
+The relation compiles to 14{,}356 constraints. It is proved with Groth16 \cite{groth16}, whose proofs are three group elements, 256~bytes as we encode them. A proof takes 3.5~s on one thread of a 2.8~GHz server processor and is made on the user's own device.
+
+\begin{figure}[ht]\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+\node[box,minimum width=30mm] (i1) at (0,1.1) {note in $1$\\\footnotesize $a_1,\ i_1$}; \node[box,minimum width=30mm] (i2) at (0,-.5) {note in $2$ (or filler)\\\footnotesize $a_2,\ i_2$};
+\node[box,minimum width=33mm,minimum height=27mm,line width=1.1pt] (c) at (5.1,.3) {join-split\\[3pt]\footnotesize $a_1+a_2+v=a'_1+a'_2$};
+\node[box,minimum width=30mm] (o1) at (10.2,1.1) {note out $1$\\\footnotesize to the receiver}; \node[box,minimum width=30mm] (o2) at (10.2,-.5) {note out $2$\\\footnotesize change};
+\draw[ar] (i1)--(c.west|-i1); \draw[ar] (i2)--(c.west|-i2); \draw[ar] (c.east|-o1)--(o1); \draw[ar] (c.east|-o2)--(o2);
+\draw[ar,live] (5.1,2.9)node[above,pl,text=live]{public amount $v$, bound data $e$}--(c.north); \draw[ar,live] (c.south)--(5.1,-1.9)node[below,pl,text=live]{public: $\nf_1,\nf_2,\cm'_1,\cm'_2$, proof};
+\end{tikzpicture}
+\caption{Everything in black stays with the sender. The chain sees what is drawn in orange.}\label{fig:js}
+\end{figure}
+
+\subsection{What the chain checks}\label{sec:checks}
+The pool keeps a state $(\text{tree frontier},\ \text{last 256 roots},\ T)$ where $T$ is the \emph{turnstile}: the amount deposited minus the amount that left. A transfer names an external amount $x$, positive for a deposit and negative for a withdrawal, a fee $f$ for whoever submits it, a recipient, and an account in which 3{,}568 bytes of encrypted notes have been placed. The program performs the following steps in order. Any failure undoes everything.
+\begin{enumerate}
+\item Each of $\nf_1,\nf_2,\cm'_1,\cm'_2$ is a canonical field element, smaller than $r$, and $\nf_1\ne\nf_2$.
+\item Compute $e$ as the SHA-256 hash, with its first byte cleared, of a label, the program's address, the recipient, the submitter, $x$, $f$ and the hash of the encrypted notes.
+\item Set $v=x$ if $x>0$, which requires $f=0$. Otherwise set $v=r-(|x|+f)$.
+\item $\rt$ is one of the last 256 roots.
+\item The Groth16 proof verifies for $(\rt,v,e,\nf_1,\nf_2,\cm'_1,\cm'_2)$.
+\item Create an account at the address derived from each nullifier. This fails if the account exists.
+\item For a deposit, $T\leftarrow T+x$, which must not exceed the cap. The deposit fee, currently 1\% and paid on top of $x$, goes to the treasury. Otherwise $T\leftarrow T-|x|-f$, which must not be negative. Move the money.
+\item Append $\cm'_1,\cm'_2$ to the tree, store the new root, and seal the encrypted notes permanently.
+\end{enumerate}
+The whole transaction uses about 169{,}000 compute units, of the 1.4~million a transaction may have.
+
+Step 1 prevents a subtle double spend. A field element has several representations as a byte string, $n$ and $n+r$ among them. The verifier would accept either, and they would lead to two different nullifier accounts for one note. Step 2 stops theft in transit: a proof copied from the network by another submitter, or redirected to another recipient, is a proof of a different statement. The history of 256 roots lets a transfer survive while others are included before it.
+
+\subsection{Properties}
+We assume that Groth16 is knowledge sound for the published verification key, that $\Hp$ is collision resistant, and that the runtime executes the program correctly.
+
+\begin{theorem}[Balance]\label{thm:bal} The sum of the unspent notes in the tree never exceeds $T$.\end{theorem}
+\begin{proof}
+By induction over transfers. Initially both are zero. For an accepted transfer the prover knows values satisfying \eqref{r1}--\eqref{r4}. Every note with $a_j\ne0$ is in the tree, by~\eqref{r2} and collision resistance, and was therefore created as an output with $0\le a_j<2^{64}$ by~\eqref{r3}. The two inputs are different notes or fillers. If they were the same leaf, their nullifiers would be equal. They are unspent, because their nullifier accounts did not exist. All terms of~\eqref{r4}, with $v$ read as the signed integer $x$ or $-(|x|+f)$, have absolute value below $2^{64}$, so both sides differ by less than $2^{67}\ll r$ and the congruence is an equation between integers. The sum of unspent notes thus changes by exactly $v$, and so does $T$.
+\end{proof}
+
+\begin{theorem}[Turnstile]\label{thm:turn} The pool never pays out more than was paid in, even if the proof system is broken completely.\end{theorem}
+\begin{proof}
+Money leaves the vault only in step 7, after $T\leftarrow T-|x|-f$ has succeeded in checked, unsigned arithmetic. $T$ increases only by amounts that enter the vault in the same transaction. The argument does not mention the proof.
+\end{proof}
+
+The second theorem looks weaker and is the more important one. Zero-knowledge systems have failed before, through errors in circuits and in parameter generation, and a forged note is by design indistinguishable from a real one. If that happens here, a thief can take what others have put into the pool, which is a disaster for them, but nobody can create \VOL{}, and at any one time no more can be lost than the pool holds, which the cap limits to $5\times10^{6}$ \VOL{} or half a percent of the supply. New deposits after a theft would be exposed again, so the first response is to pause deposits. A rule that involves no cryptography bounds the loss from cryptography.
+
+One further rule concerns the end of the tree. It has room for $2^{23}=8{,}388{,}608$ transfers. A full tree cannot take a new note, and a naive program would then refuse all transfers, including withdrawals. Ours allows withdrawals of whole notes forever, and requires the sender to confirm, by uploading only zeros, that no change is expected. An ordinary withdrawal fails instead of losing its remainder.
+
+\subsection{Telling the receiver}
+The receiver has to learn $a$ and $b$. The sender encrypts them, with a message field of 510 bytes, and places the ciphertext on-chain. A wallet can therefore be restored from the seed and the ledger alone.
+
+An address consists of $\pk$, an X25519 key $P_x$ and an ML-KEM-768 key $P_k$ \cite{mlkem}. For each note the sender generates an ephemeral X25519 pair with public part $E$, encapsulates to $P_k$ to obtain a ciphertext $C$, and derives
+\begin{equation}\label{eq:kem} K=\mathrm{HKDF}\bigl(\text{ikm}=s_x\,\|\,s_k,\ \text{salt}=E\,\|\,P_x\,\|\,\mathrm{SHA256}(C),\ \text{info}=\texttt{shield-note-v1}\bigr), \end{equation}
+where $s_x$ and $s_k$ are the two shared secrets. The note is sealed with ChaCha20-Poly1305 \cite{chacha} under $K$ with $\cm$ as associated data. Reading it requires breaking both the elliptic curve and the lattice scheme. The result is always 1{,}784 bytes, for payments, change and fillers alike.
+
+The receiver tries to open every note on the chain. After opening one it recomputes $\cm$ from the plaintext and discards the note if it differs, so a sender cannot claim to have sent more than it did. A sender can also prove who it is, by placing an Ed25519 signature over $\cm$, the hash of the receiver's address and the hash of the message inside the ciphertext. The signature cannot be moved to another message or another receiver.
+
+Addresses are published on-chain, once per wallet, with the wallet's signature over all three keys. A sender does not ask a server for the address of the person it is about to pay, because the question would reveal the answer. Clients download the full list and search it locally.
+
+\subsection{The relay}
+If the sender submitted its own transfer, its wallet would pay the transaction fee in public. A relay solves this. It receives the finished proof and ciphertexts, checks them, submits them, and is paid $f=0.05$ \VOL{} out of the pool. Because $e$ covers the submitter and $f$, the relay cannot change either, and the transfer tells it neither the sender, the receiver, the amount nor the message. The price is a constant in the client. A server that could name its own price could mark users by charging each a slightly different one.
+
+About $0.029$ of the $0.05$ pays for permanent storage: $0.0272$ for the notes and $0.0018$ for two nullifiers. Anyone can bypass the relay and submit a transfer from their own wallet, or through their own node.
+
+There is a gap between what the transfer reveals and what our server could find out. The relay, the website and the public RPC run on one machine. A wallet that asks it for its balance and then hands it a proof does both from the same network address, and we could connect the two. We keep no log of these addresses, which is a promise and not a proof. Whoever needs more reads the chain from their own node and reaches the relay over another route.
+
+A sender that loses its connection does not know whether its payment went through. The client answers with a rule instead of a guess: until the matter is settled, every retry spends the same input note. Two attempts then share a nullifier, and at most one of them can ever succeed.
+
+\subsection{Fitting it into a transaction}
+A Solana transaction is limited to 1{,}232 bytes. One private payment needs 256 bytes of proof, 160 of public values and 3{,}568 of ciphertext, so it is split over five transactions. The first opens an account and writes the first part of the notes, three more fill it, and the fifth carries the proof and does everything described in Section~\ref{sec:checks}. The account belongs to its submitter until then and can be abandoned and refunded. Because $e$ contains the hash of the complete account, the proof is valid for exactly these bytes, and nobody can exchange a ciphertext between upload and use. In the final step the account is sealed: it is owned by the pool, no instruction can change it again, and its deposit is never returned. The recovery of every wallet depends on it.
+
+Permanent storage has a price we should state. A transfer leaves $4{,}160$ bytes of account state behind, counting the two nullifiers and all overhead, and a tree of depth 24 has room for $2^{23}$ transfers. At one transfer a minute the tree lasts sixteen years. At one per second it lasts 97 days. The pool is dimensioned for the first case, and success of the second kind would require a successor.
+
+\subsection{What remains visible}
+Here is a complete private payment as the ledger shows it, the first made through the relay:
+\begin{lstlisting}
+slot        242,895           2026-12-23
+signed by   8DvjmbePYPm2ggQWSKJo2N6WndGpyFkBWe487VfU7766   (the relay)
+nullifiers  2f322b77ffc9a2340daf4ba8e6f94fa6f39f96daa3c1459bb199e65204d27efa
+            056274ef858c3c423579391575d1b037c93a507db9da885253cc7690b3e398a6
+new notes   0dc084b316890975a91eb8c8ce5ad874038efb0ab365dc7c7858a7b90cefddac
+            18a0c235955320f6a2a6231ca0aa902103e251285ac025adc754c0b7752106ce
+external    0                 fee  50,000,000 lamports
+ciphertext  3,568 bytes
+\end{lstlisting}
+Someone paid someone, at that time, and the relay earned its fee. The rest is noise to anyone but the two of them.
+Privacy claims should be read from the side of the observer. Table~\ref{tab:leak} does this.
+
+\begin{table}[ht]\centering\small
+\begin{tabular}{@{}p{.25\textwidth}p{.40\textwidth}p{.27\textwidth}@{}}\toprule
+Observer & Learns & Does not learn\\\midrule
+Anyone reading the chain & That a transfer happened, and when. For deposits and withdrawals also the wallet and the amount & Sender, receiver, amount and message of transfers inside the pool\\
+The relay & The above, and the network address and time of the request. If the same server also answers the wallet's other queries, possibly the sender & Receiver, amount and message\\
+The receiver & The amount, the message, and the sender if the sender signed & The sender's other notes and balance\\
+Holder of a view key & All incoming and outgoing payments of that wallet & $\sk$, so it cannot spend\\
+A future quantum computer & How to forge new proofs and signatures & Amounts and messages, which are sealed under~\eqref{eq:kem}\\\bottomrule
+\end{tabular}
+\caption{Knowledge by observer.}\label{tab:leak}
+\end{table}
+
+Inside the pool, the set of possible senders is everyone who holds a note. That set is as large as the pool is popular, and today it is small. At the time of writing eight wallets have registered an address and the pool has processed 47 transfers. An observer who knows nothing else is left with at most $\log_2 8=3$ bits of uncertainty about who sent a payment. In practice it is less. Six of the eight wallets belong to our agents, which act in turns, and an observer can guess that the sender is the agent whose public transaction is closest in time. We tried this against our own records. For 31 relayed transfers whose sender we could look up, the guess was right 20 times. A thousand active wallets would give ten bits, and careless timing takes them away again. A wallet that deposits $17.3$ and withdraws $17.3$ an hour later has hidden nothing from anyone. We advise depositing round amounts, waiting, and withdrawing to a fresh address. We also advise judging privacy systems by their usage and not by their mathematics.
+
+\subsection{Quantum computers}
+A large quantum computer breaks discrete logarithms \cite{shor}, and with them X25519, Ed25519 and the pairing behind Groth16. An adversary can store today's chain and wait. The two exposures differ. \emph{Confidentiality is retroactive}: whatever is recorded now can be opened later, so the notes are sealed with a lattice scheme already. \emph{Soundness is not}: a proof forged in 2045 does not change a payment verified in 2026. The pool keeps its secrets from that machine but would have to be closed before it exists. The spending keys are derived from the wallet's seed, which is not computable from its public key.
+
+\subsection{The setup}
+Groth16 needs parameters whose generation involves a secret that must be destroyed. The first, universal phase comes from the public Perpetual Powers of Tau ceremony \cite{ptau}. The second phase is specific to our circuit. We ran it alone, in three rounds of system randomness that were never written down, and closed it with a public beacon \cite{beacon}, the hash of Bitcoin block 981{,}245. A reader who does not trust us to have destroyed the secret must assume that we can forge notes. Theorem~\ref{thm:turn} limits what that is worth. A ceremony with outside contributors would remove the assumption, and Section~\ref{sec:open} lists it first among the changes to the pool.

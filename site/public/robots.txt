@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /rpc
+Sitemap: https://volitionprotocol.com/sitemap.xml

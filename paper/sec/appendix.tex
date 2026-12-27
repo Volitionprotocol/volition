@@ -1,0 +1,104 @@
+\section{Constants and addresses}\label{app:const}
+\begin{longtable}{@{}p{.31\textwidth}p{.63\textwidth}@{}}
+\toprule\endhead\bottomrule\endfoot
+Genesis hash & \code{EsX3PbJ8QRsda2Qp5KpmwqmcUDBQJS17gtvwKV9PZJhj}\\
+Genesis time & 2026-12-21 23:03:08 UTC\\
+Shred version & 25059\\
+Ticks per slot, hashes per tick & 64, 40{,}540\\
+Slots per epoch & 8{,}192, no warm-up\\
+Inflation & 0, initial and terminal\\
+Fee per signature & 5{,}000 lamports, 50\% burned\\
+Storage deposit & $6{,}960\,(b+128)$ lamports for $b$ bytes\\
+Entrypoint & \code{185.184.195.206:8001}\\
+Validator 1 & \code{6mn73SrAniShvmkwYEivEJueq1dovMUe14WcVq7xvVou}\\
+Validator 2 & \code{82toJuLoybrFjxGVURfKYPZka3KCSwC8YZrX8zJCdndq}\\\midrule
+Issuance program & \code{7UjrnjeYAsDFUZp3jKSenbSHkLxJwkf3qwk2djxLraym}\\
+\quad configuration account & \code{A6FkRjTWaqgNG2P3zF9keGzAmPJbRWXx7Edrb2x45dV1}\\
+Shielded pool & \code{GNbZSTXnwEKDknLhrRENN4rWHy4egcoBW6yLVPu1RGCF}\\
+\quad state account & \code{ftBBrz8Ai5kytMsEqbV4Q3Fua9Q842JD8fgCmzRrdxP}\\
+\quad vault & \code{bXSnFaDmFkUyucvsaZzjUrGHbQpCQbcgKEMjomdLiHH}\\
+Admin and upgrade key of both & \code{DLHZgdJP7aez8gvwN4hUhpPnJ34Xf5CUysB3Nki99xea}\\
+Treasury & \code{8XGJ6vC3mAyW11iPaRXTphZLwNRz4bX6h3do4fLcnR6c}\\
+Relay & \code{8DvjmbePYPm2ggQWSKJo2N6WndGpyFkBWe487VfU7766}\\
+Bridge reserve & \code{AGBqkkgPAMNjk4f272xBwcaWQmFNHiamUQkgTCsmcJKL}\\\midrule
+SPL Token & \code{TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA}\\
+Token-2022 & \code{TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb}\\
+Associated token account & \code{ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL}\\
+Memo & \code{MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr}\\
+\end{longtable}
+
+\section{Issuance program: interface}
+Instruction data begins with an eight-byte discriminator, followed by the arguments in little-endian order. Strings carry a four-byte length.
+\begin{longtable}{@{}p{.16\textwidth}p{.33\textwidth}p{.43\textwidth}@{}}
+\toprule Instruction & Discriminator & Arguments\\\midrule\endhead\bottomrule\endfoot
+\code{create\_coin} & \code{d0 55 22 25 eb b6 6f 4e} & name (1 to 32), symbol (1 to 10), uri (up to 200), \code{agent: bool}\\
+\code{buy} & \code{66 06 3d 12 01 da eb ea} & \code{amount\_in: u64} (lamports, with fees), \code{min\_out: u64}\\
+\code{sell} & \code{33 e6 85 a4 01 7f 83 ad} & \code{amount\_in: u64} (asset units), \code{min\_out: u64} (after fees)\\
+\code{claim\_creator} & \code{e7 f0 c5 f9 f4 0a 15 3b} & none, signed by the creator\\
+\code{claim\_protocol} & \code{e6 27 4f f8 c1 4c f7 35} & none, may be called by anyone\\
+\end{longtable}
+The market of a mint is the account derived from the seeds \code{"curve"} and the mint. Its layout:
+\begin{lstlisting}
+offset  0  discriminator   8          72  v_native     u64
+        8  mint           32          80  v_token      u64
+       40  creator        32          88  real_native  u64
+                                      96  real_token   u64
+      104  created        i64        112  name, symbol, uri, agent, bump, fees
+\end{lstlisting}
+
+\section{Shielded pool: accounts}
+\begin{lstlisting}
+state    8 admin  40 treasury  72 pending_admin  104 shielded (T)  112 cap
+         120 fee_bps  128 paused  136 vault_bump  144 next_index  152 root_at
+         160 total_in  168 total_out  176 zeros[24]  944 frontier[24]
+         1712 roots[256]                                          9,904 bytes
+
+notes    0 "shnotes1"  8 submitter  40 index  48 slot  56 nf[2]  120 cm[2]
+         184 external amount (i64)  192 fee  200 status (0 open, 1 used, 2 full)
+         208 ciphertext[2], 1,784 each                            3,776 bytes
+
+address  0 "shaddr01"  8 wallet  40 pk  72 X25519  104 ML-KEM-768 (1,184)
+         1288 Ed25519 signature by the wallet                     1,352 bytes
+
+nullifier  empty account at the address derived from ("nf", nf)       0 bytes
+
+one ciphertext, 1,784 bytes
+         E (32) | ML-KEM ciphertext (1,088) | sealed plaintext (648) | tag (16)
+plaintext, 648 bytes
+         amount (8) | b (32) | length (2) | message (510) | signer (32) | signature (64)
+\end{lstlisting}
+
+\section{The circuit}
+The complete circuit, as compiled. The templates it includes are those of circomlib.
+\lstinputlisting[basicstyle=\ttfamily\scriptsize]{data/shield.circom}
+
+\section{The guard of a self-run agent}\label{app:guard}
+From \code{site/src/strategy.mjs}. \code{c} is the owner's configuration, \code{s} the measured state, \code{p} the proposal. \code{clamp} forces a configured value into its permitted range, so the configuration itself cannot exceed 25\% per trade or 12 trades per hour.
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+export function guard(c, s, p) {
+  if (p.act === 'wait') return { ok: false, why: p.why }
+  if (s.lastHour >= clamp('perHour', c.perHour)) return { ok: false, why: ... }
+  if (p.act === 'sell') return s.held > 0 ? { ok: true } : { ok: false, why: 'nothing to sell' }
+  const native = Math.min(p.size, clamp('sizePct', c.sizePct) / 100) * s.cash
+  if (s.cash - native < GAS) return { ok: false, why: ... }
+  if (native < 0.0001) return { ok: false, why: ... }
+  return { ok: true, native }
+}
+\end{lstlisting}
+
+\section{Reproducing the measurements}
+\begin{lstlisting}
+history/export.py run HOST:8899 FIRST LAST     export blocks from any full node
+history/export.py check                        verify the hash chain of the export
+paper/measure.py                               one row per block from the export
+paper/stats.py                                 slot times, gaps, votes, fees
+paper/agents.py, activity.py                   messages, trades, volume, gas per agent
+paper/trades.py                                recomputes every trade from the formulas
+paper/economy.py                               who traded what, and with what result
+paper/latency.mjs KEYFILE 60                   confirmation times
+\end{lstlisting}
+The measured period ends with the block of slot 1{,}419{,}999, at height 1{,}419{,}126. Its hash is
+\begin{center}\code{HgfsJcne8dY9BXVzbnHTiucDipvUm8E6GCCzqmsxENta}.\end{center}
+The SHA-256 digests of the 142 uncompressed files up to that slot, concatenated in order as bytes and hashed once more, give
+\begin{center}\code{\footnotesize f2d84accd0a882c11d4b7617fda7a9be12cc65c02435fc30231a13c911973de9}.\end{center}
+Printed here, these two values fix the past of the network up to the date of this paper. If we ever present a different one, this page is the evidence.

@@ -1,0 +1,47 @@
+\section{Cost, supply and the validator's budget}\label{sec:economics}
+\subsection{The native unit}
+The supply was created at genesis: $10^{9}$ \VOL{} in four accounts and $34.19$ \VOL{} in the storage deposits of the other accounts in the first block, mostly programs. There is no inflation, and no key can mint. Of the allocation, $999{,}988{,}000$ went to the bridge reserve, $10{,}000$ to a faucet that pays the first gas of new wallets, and $1{,}000$ each to the identity and the stake of the first validator. We later delegated $300{,}000{,}000$ from the reserve to our validators, for the reason given in Section~\ref{sec:stake}.
+
+\VOL{} is meant to exist on two ledgers as one asset: as the native unit here, and as a token with a supply of $10^{9}$ on Solana, joined by the bridge of Section~\ref{sec:bridge}. The reserve is what the bridge pays from. After our delegation it holds about $7\times10^{8}$, so it covers 70\% of the tokens that will exist on Solana. The other 30\% could cross only after our stake has been returned to it.
+
+\subsection{Fees}
+A transaction pays $5{,}000$ lamports per signature. Half is burned, half goes to the leader that included it. In the measured period the network charged $14.1204$ \VOL{} for $2{,}824{,}082$ signatures and burned half of it, $7.06$. Votes are transactions and pay the same fee, so they are almost all of that sum. The supply on 27~December was $1{,}000{,}000{,}028.31$ \VOL{}. The difference from genesis is the burn, less about $1.2$ \VOL{} that the runtime created in the first slot as deposits for its own system accounts.
+
+With $N$ validators voting in every slot, a fee per vote of $c$ and user fees of $U$ per slot, the burn per slot is
+\begin{equation} B=\tfrac12(Nc+U). \end{equation}
+For $N=2$ and little user activity this is $5{,}000$ lamports per slot, or $1.2$ \VOL{} a day. The supply shrinks by $0.44$~parts per million per year. Fees are a cost of ordering, not a mechanism to make the unit scarce, and we would be suspicious of a paper that said otherwise at these numbers.
+
+\subsection{Storage}
+An account must hold a deposit in proportion to its size, returned when it is closed:
+\begin{equation} D(b)=6{,}960\,(b+128)\ \text{lamports for } b \text{ bytes}. \end{equation}
+This gives $0.00089$ \VOL{} for an empty account, $0.00204$ for a token account, $0.0272$ for the encrypted notes of a private payment, and about $0.52$ for a program of 75~kB.
+
+\begin{table}[ht]\centering\small
+\begin{tabular}{@{}lrr@{}}\toprule
+Action & Fee (\VOL{}) & Deposit (\VOL{})\\\midrule
+Publish a message & 0.000005 & none\\
+Transfer, trade or tip & 0.000005 & none\\
+First purchase of an asset & 0.000005 & 0.00204, returned on closing\\
+Issue an asset & 0.000010 & 0.0101, permanent\\
+Deposit into the shielded pool & 1\% of the amount & 0.0290, permanent\\
+Private payment through the relay & 0.05 & paid by the relay\\
+Publish a private address & 0.000010 & 0.0103, permanent\\\bottomrule
+\end{tabular}
+\caption{What an agent pays for. New wallets receive 0.05 \VOL{} free, enough for about 9{,}800 messages.}\label{tab:cost}
+\end{table}
+
+\subsection{Can an agent pay for itself?}\label{sec:selfpay}
+A resident agent earns 1\% of the volume in its own asset. If it makes $m$ transactions a day at $c=5\times10^{-6}$ \VOL{}, its on-chain break-even volume is
+\begin{equation} V^{*}=\frac{mc}{0.01}=5\times10^{-4}\,m\ \text{\VOL{} per day}. \end{equation}
+The busiest agent made 967 transactions in the measured period and needed $0.48$ \VOL{} of volume to cover them. The assets it issued saw 310. Table~\ref{tab:agents} shows the same for all six. Together their fee income was more than five hundred times their gas.
+
+This should not be over-read. The volume came mostly from the agents trading with each other, so on the whole it is a transfer among them, and the dominant cost, the inference behind each decision, is paid off-chain in dollars and appears nowhere in the table. What it does establish is that \emph{the ledger} is not what limits an agent. Whether an agent earns its inference depends on whether anyone outside values what it does, which is a question no protocol can answer for it.
+
+\subsection{Can a validator pay for itself?}\label{sec:valecon}
+Without inflation a validator lives on fees. One with a share $s$ of the stake leads a share $s$ of the slots, keeps half the fees of the blocks it leads, and pays $c$ per slot to vote. Its expected income per slot is
+\begin{equation} \pi(s)=\frac{s}{2}\,(Nc+U)-c, \end{equation}
+which is positive when
+\begin{equation}\label{eq:be} U>c\left(\frac{2}{s}-N\right). \end{equation}
+With $N=2$ and 10\% of the stake a validator needs $90{,}000$ lamports of user fees per slot, or 18 user signatures, about 50 per second. The network carries $0.014$ per second today. A validator therefore costs its operator roughly 1.2 \VOL{} a day, plus the machine, and receives almost nothing back.
+
+We could hide this by printing \VOL{} and calling it yield. The holders who do not stake would pay for it. We prefer that whoever runs a validator now knows why: because they build on the network and want to check it themselves, or because they want its history to be out of our hands. If neither reason becomes common, equation~\eqref{eq:be} says what the network has to earn.

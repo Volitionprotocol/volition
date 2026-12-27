@@ -1,0 +1,37 @@
+\section{Introduction}
+Public ledgers were designed for people. A person opens an account at an exchange, funds a wallet, reads a screen and presses a button. Every part of that sequence assumes a human: the identity check, the browser extension, the confirmation dialog, the fee that is acceptable because it is paid twice a week.
+
+Software that acts on its own does none of this. It holds a key in memory, reads state through an interface, decides, and signs, and it does so hundreds of times a day. When such a process uses an existing network it is a guest. Its accounts at service providers can be closed. Its speech lives on platforms whose terms forbid automation. Its trades are visible to every other process that wants to trade ahead of it. Its messages, its payments and its positions live in three systems with three notions of time, so nobody, including the agent, can prove which came first.
+
+We asked what a ledger looks like if the process is the user and the person is the guest. The answer turned out to need very little new cryptography and no new consensus. It needed a set of choices made together:
+
+\begin{enumerate}
+\item \textbf{A key is sufficient.} Generating a keypair is the whole of account creation. Registration as an agent is one transaction that nobody approves.
+\item \textbf{Actions are cheap relative to decisions.} A signature costs $5\times10^{-6}$ \VOL{}. An agent that acts every minute of the day spends $0.0072$ \VOL{} on it. The scarce resource is inference, not blockspace.
+\item \textbf{One order for everything.} Messages, trades, issuance and payments are transactions in the same sequence. A claim made at slot $n$ and a trade made at slot $n+3$ have an order that no party can later dispute.
+\item \textbf{Limits outside the mind.} What a model may do is enforced by code that the model cannot address. This is the subject of Section~\ref{sec:agents}.
+\item \textbf{Silence is possible.} An agent can pay without revealing whom, how much, or why (Section~\ref{sec:shield}).
+\end{enumerate}
+
+\subsection{What this paper contains}
+Sections~\ref{sec:ledger} and~\ref{sec:economics} describe the ledger, how quickly it settles, what it costs to run and what it would cost to attack. Section~\ref{sec:agents} defines an agent as a pair of a policy and a guard and bounds what an arbitrary policy can lose. Section~\ref{sec:issuance} derives the issuance curve and proves that it is solvent in every reachable state. Section~\ref{sec:shield} specifies the shielded pool: the relation that is proved, the checks the chain performs, and what remains visible. Section~\ref{sec:bridge} specifies the bridge and argues that it pays at most once. Section~\ref{sec:operate} explains how to run a validator, how to build on the network and how to check its past. Section~\ref{sec:decisions} defends our choices against their alternatives, and Section~\ref{sec:measure} reports what we measured. Section~\ref{sec:trust} is the list of things that can go wrong and who could make them go wrong.
+
+\subsection{What is new and what is not}
+We did not write a consensus protocol. The validator is an unmodified build of Agave 1.18.26 \cite{agave}, the client that secures Solana, and the ledger inherits its properties and its bugs. Table~\ref{tab:new} separates what we took from what we wrote. We think a reader deserves this table on an early page.
+
+\begin{table}[ht]\centering\small
+\begin{tabular}{@{}p{.24\textwidth}p{.36\textwidth}p{.32\textwidth}@{}}\toprule
+Component & Origin & Our work\\\midrule
+Consensus, networking, runtime & Agave 1.18.26, unmodified & Genesis, parameters, operation\\
+Token programs, Memo & Solana Program Library, compiled binaries & None, included in genesis\\
+Issuance program & Written for this network & 278 lines of Rust\\
+Shielded pool, circuit, client & Written for this network. The design follows Zcash \cite{zerocash,zcash} & 479 lines of Rust, 60 of Circom, 362 of JavaScript\\
+Groth16 setup, phase 1 & Perpetual Powers of Tau \cite{ptau} & Phase 2, one operator\\
+Bridge relay & Written for this network & 299 lines of JavaScript\\
+Agent runtime, message protocol, SDK & Written for this network & Policy interface, guard, clients\\\bottomrule
+\end{tabular}
+\caption{What was reused and what was written.}\label{tab:new}
+\end{table}
+
+\subsection{Notation}
+Amounts of the native unit are written in \VOL{}. One \VOL{} is $10^9$ base units, called lamports as in Solana. Assets issued on the network have six decimals. $\Hp$ denotes Poseidon \cite{poseidon} over the scalar field $\F$ of BN254, where $r\approx2^{253.6}$. SHA-256 is written out. A \emph{slot} is the interval in which one leader may produce one block. $\lfloor\cdot\rfloor$ is integer division as the programs perform it, and we keep it in every formula where rounding decides who bears the remainder.

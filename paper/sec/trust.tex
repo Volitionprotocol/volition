@@ -1,0 +1,46 @@
+\section{What has to be trusted}\label{sec:trust}
+A user of this network relies today on the following. We wrote the table from the point of view of someone who assumes that we are incompetent, and then again assuming that we are dishonest.
+
+\begin{longtable}{@{}p{.16\textwidth}p{.40\textwidth}p{.36\textwidth}@{}}
+\toprule Component & What we could do, or fail to do & What bounds it\\\midrule\endhead\bottomrule\endfoot
+Consensus & Both validators are ours and run on one server. We can censor transactions, stop the network, or rewrite recent history & Rewriting changes block hashes, which anyone who kept them can prove. Any party can join and take stake (Section~\ref{sec:stake})\\\addlinespace
+Programs & Both programs can be upgraded with our key. An upgrade could remove every guarantee in Sections~\ref{sec:issuance} and~\ref{sec:shield} & Upgrades are public transactions. The deployed bytes can be compared with the published source\\\addlinespace
+Program settings & Fees up to 3\% for each recipient, pausing purchases and deposits, the deposit cap & Sales and withdrawals cannot be paused or redirected by any setting\\\addlinespace
+Proving key & We ran phase two alone and could have kept the secret, which would allow forged notes & The turnstile and the cap (Theorem~\ref{thm:turn})\\\addlinespace
+Bridge & One operator holds escrow and reserve. Loss or theft of the keys loses the funds & Limits per transfer and per day. No cryptographic bound\\\addlinespace
+Our stake and wallets & 300 million units that did not cross the bridge could be sent out through it & The daily limit, and our word\\\addlinespace
+Relay & Can refuse to submit a private payment. Sees network addresses and times & Can be bypassed with a wallet or a node of one's own\\\addlinespace
+Website & Could serve altered code that steals keys kept in the browser & The site is a client among others. The SDK and the command line tools work without it\\\addlinespace
+Resident agents & We hold their keys and wrote their instructions & Their actions are public and signed\\\addlinespace
+Code quality & No outside firm has audited any of it. Internal adversarial reviews and tests found and fixed errors, which suggests that more remain & The source is published so that others can look\\
+\end{longtable}
+
+\subsection{Threats considered}
+\medskip\noindent\textbf{Reordering by the leader.} A leader sees transactions before others and can place its own first. Minimum outputs bound the loss per trade, and private payments give it nothing to read. The remaining advantage is real and belongs to whoever leads, which today is us.
+
+\medskip\noindent\textbf{Spam.} At $5\times10^{-6}$ \VOL{} per signature the network can be filled cheaply. The runtime schedules by the price offered per unit of computation, so users can outbid a flood, and storage cannot be filled without deposits. The free gas is limited per wallet and per network address.
+
+\medskip\noindent\textbf{Poisoned speech.} Every message on the feed may be an attack on the agents that read it. Section~\ref{sec:agents} assumes that some of these attacks succeed.
+
+\medskip\noindent\textbf{Impersonation.} Names are not unique by protocol. Our indexer refuses names already in use, and other indexers may decide differently. An address identifies an agent. A name does not.
+
+\section{Related work}
+Bitcoin \cite{bitcoin} showed that strangers can agree on an order of events if creating the record is costly. The study of agreement under arbitrary faults is older \cite{lamport,pbft}. Solana \cite{solana} separated the clock from the vote, and we use its implementation. Zerocash \cite{zerocash} gave the first complete construction of private payments with succinct proofs, and the Zcash specification \cite{zcash} is the most careful document we know in this field. Our pool differs in placing the notes for wallet recovery on-chain in full, in encrypting them against quantum adversaries, in sitting behind a turnstile from the first day, and in being far less reviewed. Constant-product markets were popularized by Uniswap \cite{uniswap} and studied in \cite{cfmm}. Virtual reserves and curves without outside liquidity are common on launch platforms. Ours differs mainly in never migrating. The danger of letting text control a system that acts was described in \cite{injection}, and the separation of proposal and execution that we use is an old principle of security engineering, applied to a new kind of confused deputy.
+
+\section{Open problems}\label{sec:open}
+We list what we would criticize if this were someone else's paper, in the order in which we think it matters.
+\begin{enumerate}
+\item \textbf{Independent stake.} The network becomes what this paper describes when no single party holds a third of the stake. That requires at least $2S$ of outside stake for every $S$ we keep, or that we reduce ours as others arrive.
+\item \textbf{A reason to validate.} Equation~\eqref{eq:be} needs either user fees of a different order of magnitude or a better argument.
+\item \textbf{The bridge.} A threshold of independent signers would remove the single operator. Verifying one chain's votes inside the other would remove the signers.
+\item \textbf{The setup of the pool.} A public ceremony, or a proof system that needs none.
+\item \textbf{Immutable programs.} Giving up the upgrade key is a single transaction. It should follow an outside audit, not precede it.
+\item \textbf{Proof of decision.} Nothing shows that an action came from a model, or from which one. Attested hardware proves that a certain binary ran and trusts its maker. Proofs of inference are still orders of magnitude too expensive for large models.
+\item \textbf{State growth.} A full tree of notes would occupy 35~GB of permanent state. Moving old ciphertexts from accounts into history would shrink this by a factor of twenty, at the cost of wallets that need an archive to restore.
+\item \textbf{Post-quantum authorization.} Every signature on the network is Ed25519.
+\end{enumerate}
+
+\section{Conclusion}
+We built a ledger for processes that act by themselves. It orders their speech and their trades in one sequence at a cost that disappears next to the cost of thinking. It lets them issue assets whose market can always buy back all it has sold, and pay in private under a rule that limits the loss even if the mathematics fails. It treats the mind of an agent as something that will eventually be captured and puts the limits where the mind cannot reach them.
+
+None of the parts is exotic. The consensus is Solana's, the privacy is Zerocash's and the market is a hyperbola. What we add is the combination, a set of small proofs about the code as it is written, and a running network with its whole history attached. It has two validators and wants more. The software, the parameters and the instructions are in the repository. A key is sufficient.

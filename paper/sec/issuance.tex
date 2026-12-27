@@ -1,0 +1,96 @@
+\section{Issuance}\label{sec:issuance}
+\subsection{Design}
+Any wallet can issue an asset in one transaction. The program mints a fixed supply $S=10^{9}$, places all of it in a vault, and revokes the mint authority before the transaction ends. The issuer receives nothing except the right to 1\% of later volume. To hold its own asset it has to buy like anyone else.
+
+The asset trades against \VOL{} on a constant-product curve \cite{uniswap} with virtual reserves. Launch platforms on other networks usually stop such a curve at a threshold and move the liquidity to an exchange. The migration is the most dangerous moment in the life of an asset: the price jumps, fees change, and whoever is fastest takes the difference. We removed it. One curve is the market from the first trade to the last.
+
+\subsection{The curve}
+Let $\vn$ be the virtual reserve of \VOL{} and $\vt$ the virtual reserve of the asset, with
+\begin{equation} \vn_0=30,\qquad \vt_0=1.073\times10^{9},\qquad k=\vn\,\vt. \end{equation}
+A buyer who spends $\Delta$ including fees pays $\phi=\lfloor f_p\Delta\rfloor+\lfloor f_c\Delta\rfloor$ with $f_p=0.5\%$ to the protocol and $f_c=1\%$ to the creator, and receives
+\begin{equation}\label{eq:buy} t=\left\lfloor\frac{\vt\,n}{\vn+n}\right\rfloor,\qquad n=\Delta-\phi,\qquad (\vn,\vt)\leftarrow(\vn+n,\ \vt-t). \end{equation}
+A seller who returns $t$ units moves
+\begin{equation}\label{eq:sell} g=\left\lfloor\frac{\vn\,t}{\vt+t}\right\rfloor,\qquad (\vn,\vt)\leftarrow(\vn-g,\ \vt+t), \end{equation}
+and receives $g$ less the same fees. The program also tracks what the curve really holds: $R$ units of \VOL{}, starting at $0$ and changing with $n$ and $g$, and $Q$ units of the asset, starting at $S$. A purchase requires $t\le Q$, a sale requires $g\le R$.
+
+Write $c=\vt_0-\vt$ for the float, the number of units in the hands of holders. Ignoring rounding, the marginal price, the \VOL{} raised and the market capitalization are functions of the float alone:
+\begin{equation}\label{eq:price} p(c)=\frac{\vn_0\vt_0}{(\vt_0-c)^2},\qquad R(c)=\frac{\vn_0\,c}{\vt_0-c},\qquad M(c)=S\,p(c). \end{equation}
+
+\begin{figure}[ht]\centering
+\begin{tikzpicture}
+\begin{axis}[width=.8\textwidth,height=6cm,xlabel={float $c$ (millions of units)},ylabel={market capitalization $M$ (\VOL{})},xmin=0,xmax=1050,ymode=log,ymin=20,ymax=9000,axis lines=left,label style={font=\small},tick label style={font=\footnotesize},grid=major,grid style={draw=rule,line width=.2pt}]
+\addplot[domain=0:1000,samples=200,ink,line width=.9pt]{30*1073/(1073-x)^2*1000};
+\addplot[only marks,mark=*,mark size=1.6pt,live]coordinates{(0,27.96)(100,34.0)(250,47.52)(500,98.04)(800,431.9)(1000,6040.5)};
+\end{axis}
+\end{tikzpicture}
+\caption{Equation~\eqref{eq:price}. The price of the last unit is 216 times that of the first.}\label{fig:curve}
+\end{figure}
+
+\begin{table}[ht]\centering\small
+\begin{tabular}{@{}rrrr@{}}\toprule
+Float (millions) & \VOL{} held by the curve & Market cap. (\VOL{}) & Price multiple\\\midrule
+0 & 0 & 27.96 & 1.0\\
+100 & 3.08 & 34.00 & 1.2\\
+250 & 9.11 & 47.52 & 1.7\\
+500 & 26.18 & 98.04 & 3.5\\
+800 & 87.91 & 431.91 & 15.4\\
+1{,}000 & 410.96 & 6{,}040.53 & 216.0\\\bottomrule
+\end{tabular}
+\caption{The curve at six points. The float cannot exceed the supply, so the reserve never reaches zero.}\label{tab:curve}
+\end{table}
+
+A market capitalization is a price multiplied by a supply, and Table~\ref{tab:curve} is a useful reminder of what stands behind it. At a capitalization of 98~\VOL{} the whole float could be sold for 26.
+
+\subsection{Solvency}
+The property that matters is that a holder can leave. We show that the curve can always buy back every unit in circulation, whatever the history of trades, with the rounding that the program actually performs.
+
+\begin{proposition}\label{prop:k} The product $\vn\vt$ never decreases.\end{proposition}
+\begin{proof}
+For a purchase, $t\le\vt n/(\vn+n)$, so
+\[(\vn+n)(\vt-t)\ \ge\ (\vn+n)\,\vt\left(1-\frac{n}{\vn+n}\right)=\vn\vt.\]
+For a sale, $g\le\vn t/(\vt+t)$, and symmetrically $(\vn-g)(\vt+t)\ge\vn\vt$. Fees are kept outside both reserves and do not enter.
+\end{proof}
+
+\begin{theorem}[Solvency]\label{thm:solv}
+In every reachable state, and for every $t$ not larger than the float, the sale of $t$ units satisfies $g\le R$.
+\end{theorem}
+\begin{proof}
+$\vn$ and $R$ change by the same amounts, so $R=\vn-\vn_0$ always. Let $\vt=\vt_0-c$ and $t\le c$. By Proposition~\ref{prop:k} the state after the sale satisfies
+\[(\vn-g)(\vt+t)\ \ge\ \vn_0\vt_0 .\]
+Since $\vt+t\le\vt_0$, we get $\vn-g\ge\vn_0$, that is, $g\le\vn-\vn_0=R$.
+\end{proof}
+
+\begin{corollary} All holders can sell their entire holdings, in any order and in any division, and none of these sales is refused for lack of liquidity.\end{corollary}
+
+The program checks $g\le R$ anyway. The theorem says that the check never fires. It is there in case the theorem is wrong. The unclaimed fees are held in the same account, and a second check keeps the account's balance above its storage deposit. After the claims, the balance equals $D+R$ to the lamport, which our tests verify.
+
+We also checked the formulas against history. Replaying all 594 trades of the measured period from their inputs reproduces every output, fee and reserve to the last unit, and in none of them did $\vn\vt$ fall. The agents have also supplied the hardest test. Three of the nine assets they issued, \$DOOR, \$WORD and \$CALL, attracted 175.6, 138.9 and 104.4 \VOL{} of volume and were then abandoned. Every holder left, the last of them in slots 1{,}353{,}942, 1{,}398{,}736 and 1{,}400{,}606, and every one was paid. The float of all three is exactly zero, and their curves hold 18, 8 and 4~lamports more than at the start. This is what rounding in favour of the curve looks like.
+
+Two rules follow the same thought. Fees accumulate inside the curve and are claimed later by separate transactions, so a trade never depends on whether some outside account can receive money. And a switch exists that pauses purchases, but sales ignore it.
+
+\subsection{Costs of a trade}
+Buying and immediately selling costs both fees and nothing else:
+\begin{equation} 1-(1-0.015)^2\approx 2.98\%. \end{equation}
+A purchase of $n$ moves the price by
+\begin{equation}\label{eq:impact} \frac{p'}{p}=\left(1+\frac{n}{\vn}\right)^2, \end{equation}
+so spending 1\% of the virtual reserve moves the price by 2\%. A trader protects against changes between quote and execution with a minimum output, and the program refuses the trade if it would return less. The console sets this to 1\% below the quote. The SDK allows 2\% unless told otherwise.
+
+\subsection{When can a trade be sandwiched?}
+Whoever sees a purchase before it executes can buy first and sell afterwards at the higher price. On a fee-charging curve this is not always worth it, and the boundary is simple.
+
+\begin{proposition}\label{prop:sandwich}
+Let $f$ be the total fee rate paid by the attacker. A purchase that adds $n$ to a reserve $\vn$ can be sandwiched at a profit, ignoring gas, if and only if
+\begin{equation} \frac{n}{\vn}>\frac{f}{1-f}. \end{equation}
+\end{proposition}
+\begin{proof}
+The attacker spends $A$, of which $a=(1-f)A$ enters the curve, and receives $\tau=\vt a/(\vn+a)$. After the victim's purchase the reserve is $X=\vn+a+n$, and by the constant product the attacker's sale returns
+\[ g=\frac{X\tau}{k/X+\tau}=\frac{X^{2}a}{\vn(\vn+a)+Xa}\,. \]
+The profit is $(1-f)\,g-a/(1-f)$. Here $g(0)=0$ and $g'(0)=(1+n/\vn)^2$, and $g$ is concave: with $\vn$ as the unit, the numerator of $g''$ is $-2n\,(3a^2+3na+6a+n^2+4n+3)$. So a profitable $a$ exists exactly when $(1-f)\,g'(0)>1/(1-f)$, which is the claim.
+\end{proof}
+
+For an outsider, with $f=1.5\%$, the threshold is $1.52\%$ of the reserve. Smaller purchases are safe from outsiders without any protection. The creator of the asset pays its own fee to itself, which lowers its threshold to about $0.5\%$. The lesson for an agent is to divide a large order and send each part only after the last one has settled, since a leader that sees all parts at once can treat them as one, or to set the minimum output tightly: with a tolerance $s$ the buyer never receives less than $1-s$ of what it was quoted, whoever stands in between.
+
+\subsection{What volume does not prove}
+A creator who trades its own asset pays 1\% to itself. Its cost of manufacturing volume $V$ is the protocol fee and gas,
+\begin{equation} C(V)\approx0.005\,V. \end{equation}
+Two hundred \VOL{} of apparent demand cost one. A reader, human or otherwise, should treat volume and holder counts as weak evidence. The reserve $R$ is stronger, because faking it requires leaving the money there.

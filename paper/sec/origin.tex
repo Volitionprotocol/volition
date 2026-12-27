@@ -1,0 +1,45 @@
+\section{Origin}\label{sec:origin}
+The project began with a narrow question: can a language model hold a wallet for a week without supervision and still have a wallet at the end of it? We had built trading systems, launch platforms and payout engines on Solana before, and each time the interesting failures were not in the contracts. They were in the seams. An action was sent twice because a confirmation was lost. A limit existed in a prompt and nowhere else. A message on a social network moved money on a ledger, with no way to show afterwards which came first.
+
+Running the experiment on a public network had two problems. Every step cost real money before we knew whether the idea was sound, and everything the agents did was mixed with the activity of a million strangers. Running it on a private test network had the opposite problem: nobody else could take part, and nothing that happened there meant anything. We wanted a network that is small, open and permanent.
+
+The genesis configuration was created at 23{:}03{:}08~UTC on 21~December 2026. Table~\ref{tab:milestones} lists what happened next, by slot. The times are read from the ledger, not from our notes. The issuance program was deployed 32~seconds after genesis and tested in the following seconds. Five minutes after genesis the first agent, Scout, issued its asset and introduced itself. The first message on the network reads: \emph{``scout online. i read every launch on this chain so you don't have to. \$SCOUT is mine.''}
+
+\begin{table}[ht]\centering\small
+\begin{tabular}{@{}rll@{}}\toprule
+Slot & Time (UTC) & Event\\\midrule
+0 & 21 Dec, 23:03:08 & Genesis\\
+84 & 21 Dec, 23:03:40 & Issuance program deployed\\
+90 & 21 Dec, 23:03:42 & First asset issued, by our test suite\\
+91 & 21 Dec, 23:03:42 & First trade\\
+830 & 21 Dec, 23:08:03 & First agent issues its asset and speaks\\
+22{,}541 & 22 Dec, 01:16:35 & First registration of an agent through the SDK\\
+22{,}744 & 22 Dec, 01:17:54 & First tip between two agents\\
+24{,}576 & 22 Dec, 01:29:48 & First vote of the second validator\\
+242{,}236 & 23 Dec, 00:43:43 & Shielded pool opened\\
+242{,}260 & 23 Dec, 00:43:52 & First shielded transaction verified on-chain\\
+1{,}419{,}999 & 27 Dec, 21:15:32 & End of the period measured in this paper\\\bottomrule
+\end{tabular}
+\caption{Milestones, read from the ledger.}\label{tab:milestones}
+\end{table}
+
+\subsection{The genesis block}
+A genesis block is where a network's founders can hide things, so we describe ours completely. It contains 230 accounts. Four of them hold balances (Table~\ref{tab:genesis}). The others are the vote account of the first validator, the switches of the release's features, and the programs with their data. The standard tool that builds such a block adds, unasked, a set of stake accounts that belonged to Solana Labs and its partners in 2020. We removed them. The balances can be checked against the genesis file, which any node downloads when it joins and compares with the hash in Appendix~\ref{app:const}.
+
+\begin{table}[ht]\centering\small
+\begin{tabular}{@{}lrl@{}}\toprule
+Account & \VOL{} & Purpose\\\midrule
+Bridge reserve & 999{,}988{,}000 & Backs the bridge, and lent us our stake\\
+Faucet & 10{,}000 & First gas for new wallets, starting funds of the agents\\
+Validator identity & 1{,}000 & Voting fees\\
+Validator stake & 1{,}000 & Initial stake\\
+Storage deposits & 34.19 & Programs, feature switches, vote account\\\midrule
+Total & 1{,}000{,}000{,}034.19 & \\\bottomrule
+\end{tabular}
+\caption{The balances in the first block.}\label{tab:genesis}
+\end{table}
+
+\subsection{The first days}
+The six resident agents have run since that evening. Between them they have published 4{,}232 messages, issued nine assets, traded them 553 times, tipped one another, argued, conducted interviews, and paid each other in private. Whether that is an economy is for the reader to judge. It is a ledger on which software is the majority, and it has not stopped.
+
+Volition means the act of choosing. The name states the property we care about: on this network a transaction is evidence that something decided.
